@@ -98,7 +98,7 @@ constexpr float kM3CardsRight = 1184.f; // (the cards: four whole ones; the next
 const nxui::Color kSteamBack(0.039f, 0.039f, 0.055f, 1.f); // SteamOS: the dark under everything
 constexpr float kSteamTopY = 36.f;                         // ...and its bar's middle
 // The top bar: menu, Discord and sort on the left; the pill (you,
-// the time, battery, free space, Nextendo) is centered between sort and the bell;
+// the time, battery, free space, players) is centered between sort and the bell;
 // music, power and settings.
 constexpr float kMenuX = 134.f, kDiscordX = 219.f, kSortX = 304.f;
 constexpr float kBellX = 908.f, kMusicX = 976.f, kPowerX = 1061.f, kGearX = 1146.f;
@@ -821,7 +821,7 @@ bool CardsActivity::onCreate() {
         for (const char* name : {"dots", "sort", "friends", "bell", "gear", "thermo", "tag", "play", "copy", "home",
                                  "power", "music", "news", "discord", "arrows", "wifi", "airplane",
                                  "sun", "speaker", "prev", "next", "pause", "repeat", "shuffle", "playlist",
-                                 "moon", "restart", "hekate", "download", "trash", "pad", "nextendo", "bluetooth", "trophy",
+                                 "moon", "restart", "hekate", "download", "trash", "pad", "rustendo", "bluetooth", "trophy",
                                  "menu", "cube", "store", "playc", "folder", "photo", "check", "history", "az", "trend",
                                  "order", "sdcard", "gamecard", "gamecard-required", "search", "grid"}) {
             std::ifstream in(std::string(kAssets) + "icons/" + name + ".png", std::ios::binary | std::ios::ate);
@@ -1146,7 +1146,7 @@ void CardsActivity::onDestroy() {
     if (m_deleteJob.valid()) m_deleteJob.wait();
     m_saveAllStop = true;
     if (m_saveAllJob.valid()) m_saveAllJob.wait();
-    if (m_nxGetJob.valid()) m_nxGetJob.wait();
+    if (m_borealisJob.valid()) m_borealisJob.wait();
     if (m_pickJob.valid()) m_pickJob.wait();
     if (m_pickSave.valid()) m_pickSave.wait();
     if (m_netTest) m_netTest->stop = true;
@@ -1376,7 +1376,7 @@ void CardsActivity::worker(int index) {
     } else {
         while (!m_netReady && !m_quit) svcSleepThread(5'000'000ULL);
     }
-    // (Nextendo's players not in the first seconds: the opening has enough to do.)
+    // (The players online not in the first seconds: the opening has enough to do.)
     std::uint64_t countsAt = armTicksToNs(armGetSystemTick()) / 1000000ULL + 8000, statusAt = 0, logAt = 0, freeAt = 0, tempAt = 0;
     std::string lastFree;
     int lastTemp = -1;
@@ -1389,7 +1389,7 @@ void CardsActivity::worker(int index) {
             if (m_wakeGen != wakeGen) { // just woke up: the clock and battery at once
                 wakeGen = m_wakeGen;
                 statusAt = 0;
-                // Nextendo when it's due, a few seconds in (the network comes back first)
+                // The players online when it's due, a few seconds in (the network comes back first)
                 const std::uint64_t soon = armTicksToNs(armGetSystemTick()) / 1000000ULL + 5000;
                 if (countsAt < soon) countsAt = soon;
             }
@@ -1489,17 +1489,20 @@ void CardsActivity::worker(int index) {
                 key = m_key; // (Settings > Pictures can change it: copied under the lock)
             }
         }
-        if (!haveJob) { // pictures first; Nextendo's players every 3 minutes, when they're shown and awake
+        if (!haveJob) { // pictures first; the players online every 3 minutes, when they're shown and awake
+            if (index == 0 && m_countNow.exchange(false)) countsAt = 0;
             if (index == 0 && m_netUp && !asleep && m_wantPlayers.load() && now >= countsAt) {
                 countsAt = now + 180000; // (a connection each time: every 3 minutes is plenty)
                 std::map<std::uint64_t, int> counts;
-                const bool nextendo = nextendoOnline(counts); // (each game's own count, on its card)
-                const int linksol = linksolOnline();          // (everyone online: the top bar)
-                if (nextendo || linksol >= 0) {
+                const bool fromLinksol = m_fromLinksol.load();
+                const int linksol = fromLinksol ? linksolOnline() : -1; // (everyone online: the top bar only)
+                if (fromLinksol ? linksol >= 0 : rustendoOnline(counts)) { // (each game's own count, added up in the bar)
                     std::lock_guard<std::mutex> lk(m_mu);
-                    if (nextendo) m_playersIn = std::move(counts);
-                    if (linksol >= 0) m_linksolIn = linksol;
-                    m_playersFresh = true;
+                    if (fromLinksol == m_fromLinksol.load()) { // (not changed meanwhile)
+                        m_playersIn = std::move(counts);
+                        m_linksolIn = linksol;
+                        m_playersFresh = true;
+                    }
                 }
             }
             continue;
@@ -1755,7 +1758,7 @@ void CardsActivity::takeArt() {
             app().requestRedraw();
             m_playersTotal = 0;
             for (const auto& p : m_players) m_playersTotal += p.second;
-            if (m_linksolIn >= 0) m_playersTotal = m_linksolIn; // (LinkSol's count when it answers)
+            if (m_linksolIn >= 0) m_playersTotal = m_linksolIn; // (LinkSol counts everyone, not each game)
         }
         if (m_statusFresh) {
             m_statusFresh = false;
@@ -8683,11 +8686,13 @@ void CardsActivity::buildSettings() {
         items.push_back(toggle("Temperature in the bar", [this]() { return m_settings.showTemp; },
             [this, save]() { m_settings.showTemp = !m_settings.showTemp; save(); },
             "Red, and a warning, when the Switch gets hot"));
-        items.push_back(toggle("Nextendo players", [this]() { return m_settings.players; },
+        items.push_back(toggle("Players online", [this]() { return m_settings.players; },
             [this, save]() { m_settings.players = !m_settings.players; save(); }, "Green dots on games played online now"));
+        items.push_back(choice("Count players from", [this]() { return std::string(m_settings.linksol ? "LinkSol" : "Rustendo"); },
+            [this](int) { flipPlayersFrom(); }, "LinkSol only counts everyone online, not each game"));
         openMenu("Status bar", std::move(items));
     });
-    bar.detail = "The clock, free space, temperature and Nextendo players";
+    bar.detail = "The clock, free space, temperature and players online";
     look.rows.push_back(std::move(bar));
 #ifdef SWITCHU_MENU
     { // Read when HOME starts (HomeNX's main.cpp): 1920x1080 when docked.
@@ -8944,6 +8949,22 @@ void CardsActivity::buildSettings() {
     }));
 #endif
     m_sheet.push_back(std::move(net));
+
+    // Rustendo: Borealis, its app, switches the network (Atmosphère's hosts and
+    // patches, then a restart); here's which is on, and the way there.
+    Section rustendo{"Rustendo", "rustendo", {}};
+    MenuItem rustendoRow = action("Rustendo Mode", [this]() { openRustendo(1); });
+    rustendoRow.value = [this]() { return m_rustendoMode == 1 ? std::string("In use") : std::string(); };
+    rustendoRow.detail = "Online play goes to Rustendo instead of Nintendo";
+    rustendo.rows.push_back(std::move(rustendoRow));
+    MenuItem nintendoRow = action("Nintendo Mode", [this]() { openRustendo(0); });
+    nintendoRow.value = [this]() { return m_rustendoMode == 0 ? std::string("In use") : std::string(); };
+    nintendoRow.detail = "Leaves Rustendo: Borealis asks whether to use Nintendo's servers or block them";
+    rustendo.rows.push_back(std::move(nintendoRow));
+    MenuItem borealis = action("Open Borealis", [this]() { openRustendo(-1); });
+    borealis.detail = "Rustendo's app, downloaded if it isn't on the SD card";
+    rustendo.rows.push_back(std::move(borealis));
+    m_sheet.push_back(std::move(rustendo));
 
     Section pads{"Bluetooth", "bluetooth", {}};
     pads.rows.push_back(toggle("Bluetooth", [this]() { return m_quick.bluetooth; }, [this]() { flipBluetooth(); },
@@ -9418,54 +9439,53 @@ void CardsActivity::saveAllPictures(bool quiet) {
     say("Saving every game's pictures on the SD card...");
 }
 
-void CardsActivity::openNextendo(int mode) {
-    if (mode >= 0 && mode == m_nextendoMode) {
-        say(mode == 1 ? "Nextendo Mode is on already." : "Nintendo Mode is on already.");
+void CardsActivity::flipPlayersFrom() {
+    m_settings.linksol = !m_settings.linksol;
+    m_settings.save();
+    { // The other network's numbers go at once.
+        std::lock_guard<std::mutex> lk(m_mu);
+        m_fromLinksol.store(m_settings.linksol);
+        m_playersIn.clear();
+        m_linksolIn = -1;
+        m_playersFresh = false;
+    }
+    m_players.clear();
+    m_playersTotal = -1;
+    m_countNow.store(true);
+}
+
+void CardsActivity::openRustendo(int mode) {
+    if (mode >= 0 && mode == m_rustendoMode) {
+        say(mode == 1 ? "Rustendo Mode is on already." : "Nintendo Mode is on already.");
         return;
     }
-    constexpr const char* kNextendoNro = "sdmc:/switch/nextendo.nro"; // where Prelude's releases go
-    std::string path = findNro("prelude");
-    if (path.empty()) path = findNro("nextendo");
+    constexpr const char* kBorealisNro = "sdmc:/switch/borealis.nro"; // where it's downloaded to
     std::error_code ec;
-    if (path.empty() && std::filesystem::exists(kNextendoNro, ec)) path = kNextendoNro;
+    // (Its own place first: other apps built with the Borealis library can have the name too.)
+    const std::string path = std::filesystem::exists(kBorealisNro, ec) ? std::string(kBorealisNro) : findNro("borealis.nro");
     if (path.empty()) { // not there: its newest release, then it opens
-        if (m_nxGetJob.valid()) {
-            say("Still getting Nextendo's app...");
+        if (m_borealisJob.valid()) {
+            say("Still getting Rustendo's app...");
             return;
         }
         if (!m_netUp) {
-            say("Connect to the internet to get Nextendo's app.");
+            say("Connect to the internet to get Rustendo's app.");
             return;
         }
-        m_nxGetMode = mode;
-        m_nxGetJob = std::async(std::launch::async, [kNextendoNro]() {
+        m_borealisMode = mode;
+        m_borealisJob = std::async(std::launch::async, [kBorealisNro]() {
             offScreenCore();
-            const bool ok = download("https://github.com/NextendoNetwork/Prelude-Nextendo/releases/latest/download/nextendo.nro",
-                                     kNextendoNro);
+            const bool ok = download("https://git.rustendo.network/Rustendo/Borealis/releases/download/latest/borealis.nro",
+                                     kBorealisNro);
             threadDone();
             return ok;
         });
-        say("Getting Nextendo's app (Prelude, 25 MB)...");
+        say("Getting Rustendo's app (Borealis, 2 MB)...");
         return;
     }
-    if (mode >= 0) say(trf("In Prelude, choose {mode}: it switches and restarts the console.", {mode == 1 ? "NEXTENDO" : "NINTENDO"}));
+    if (mode >= 0) say(trf("In Borealis, choose {mode}: it switches and restarts the console.", {mode == 1 ? "Rustendo" : "Nintendo"}));
     m_sheetOpen = false;
-#ifdef SWITCHU_MENU
-    const std::uint64_t host = hostTitleId();
-    if (!host) {
-        say("Prelude runs as an application, in an installed game it borrows: install one first.");
-        return;
-    }
-    leave(-1, 0.85f, [this, path, host]() {
-        m_discord.beginShutdown();
-        if (!m_launcher.launchNro(path, host, launchUid(), /*applicationOnly=*/true)) {
-            comeBack();
-            say("Prelude didn't start: it only runs as an application.");
-        }
-    });
-#else
     openNro(path);
-#endif
 }
 
 void CardsActivity::startConnectionTest() {
@@ -9884,7 +9904,7 @@ void CardsActivity::readFactsLater() {
         const std::uint64_t t0 = armGetSystemTick();
         Facts f;
         f.console = readConsoleSettings();
-        f.nextendo = nextendoMode();
+        f.rustendo = rustendoMode();
         f.quick = readQuickStatus();
         const float ms = ticksMs(armGetSystemTick() - t0);
         if (ms > 100.f) {
@@ -9914,7 +9934,7 @@ void CardsActivity::takeFacts(bool wait) {
     if (!wait && m_factsJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     Facts f = m_factsJob.get();
     m_console = std::move(f.console);
-    m_nextendoMode = f.nextendo;
+    m_rustendoMode = f.rustendo;
     m_quick = f.quick;
 }
 
@@ -10520,10 +10540,12 @@ void CardsActivity::activateTop(int index) {
             }
             break;
         case kTopUser: openProfile(); break;
-        case kTopPlayers:
-            say(m_playersTotal < 0 ? "Counting LinkSol players..."
-                                   : trf("{n} players online in LinkSol.", {std::to_string(m_playersTotal)}));
+        case kTopPlayers: {
+            const std::string network = m_settings.linksol ? "LinkSol" : "Rustendo";
+            say(m_playersTotal < 0 ? trf("Counting {network} players...", {network})
+                                   : trf("{n} players online in {network}.", {std::to_string(m_playersTotal), network}));
             break;
+        }
         case kTopBell: openNotifications(); break;
         case kTopMusic: openMusic(); break;
         case kTopPower: openPower(); break;
@@ -11329,6 +11351,7 @@ void CardsActivity::onUpdate(float dt) {
     // things move a little slower for a moment instead.
     dt = std::min(dt, 1.f / 30.f);
     m_wantPlayers.store(m_settings.players, std::memory_order_relaxed); // (read by worker 0)
+    m_fromLinksol.store(m_settings.linksol, std::memory_order_relaxed);
 #ifdef SWITCHU_MENU
     std::uint64_t t = armGetSystemTick();
     pumpDaemon();
@@ -11870,10 +11893,10 @@ void CardsActivity::onUpdate(float dt) {
     }
 
     perfMark("updates and deleting");
-    // Nextendo's app arrived: it opens.
-    if (m_nxGetJob.valid() && m_nxGetJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        if (m_nxGetJob.get()) openNextendo(m_nxGetMode);
-        else say("Nextendo's app didn't download. Check the internet connection.");
+    // Rustendo's app arrived: it opens.
+    if (m_borealisJob.valid() && m_borealisJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (m_borealisJob.get()) openRustendo(m_borealisMode);
+        else say("Rustendo's app didn't download. Check the internet connection.");
     }
     // A title picture was chosen (+ > Title picture): it shows now.
     if (m_pickSave.valid() && m_pickSave.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -12746,7 +12769,7 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
     }
     if (!topHidden(kTopSort)) glassCircle(r, topX(kTopSort), y, kCircle, top && m_topSel == kTopSort, "sort", 34.f, a, pressedOf(kTopSort));
 
-    // The pill: you (and whether you're online), the time, battery, free space, Nextendo.
+    // The pill: you (and whether you're online), the time, battery, free space, players.
     const float face = 34.f, gap = 16.f;
     const bool showFree = m_settings.showFree && !m_free.empty();
     const std::string players = m_playersTotal < 0 ? "?" : std::to_string(m_playersTotal);
@@ -13328,7 +13351,7 @@ void CardsActivity::drawCards(nxui::Renderer& r) {
     }
 }
 
-// Nextendo: players online in each game now (a glass pill, its dot breathing);
+// Players online in each game now (a glass pill, its dot breathing);
 // what's open now; and the light that crosses the card just chosen.
 void CardsActivity::drawCardExtras(nxui::Renderer& r) {
     auto& page = games();
@@ -14101,7 +14124,7 @@ void CardsActivity::activateRail(RailEntry e) {
 }
 
 // The d-pad, Material 3's way. The rail: up and down; right (or B) to the cards. The header (the
-// chips, you, Nextendo, the bell): left and right; down to the cards. The cards: up to the header,
+// chips, you, the players, the bell): left and right; down to the cards. The cards: up to the header,
 // down to the panel, left from the first card onto the rail. The panel: left from Play onto the rail.
 void CardsActivity::navigateM3(int move, bool fresh, bool up, bool down, bool a, bool b) {
     auto nav = [this]() { m_audio.play("navigation"); };
@@ -14356,7 +14379,7 @@ void CardsActivity::drawRailM3(nxui::Renderer& r, float a) {
 }
 
 // The header, Material 3's way: the page's name big, the status as one connected button group
-// (you and the time, Nextendo, the bell, battery, free space, temperature) and the sort modes as
+// (you and the time, the players, the bell, battery, free space, temperature) and the sort modes as
 // chips. Where each was drawn is kept for touch; chosen, a ring follows its shape.
 void CardsActivity::drawTopBarM3(nxui::Renderer& r, float a) {
     for (nxui::Rect& hit : m_topHit) hit = {};
@@ -14378,7 +14401,7 @@ void CardsActivity::drawTopBarM3(nxui::Renderer& r, float a) {
     const std::string players = m_playersTotal < 0 ? "?" : std::to_string(m_playersTotal);
     const std::string unread = m_unread > 99 ? "99+" : std::to_string(m_unread);
     const std::string temp = showTemp ? std::to_string(m_temp) + "\xC2\xB0" : std::string();
-    const float w[6] = { // you and the time, Nextendo, the bell, battery, free space, temperature (0: not shown)
+    const float w[6] = { // you and the time, the players, the bell, battery, free space, temperature (0: not shown)
         10.f + face + 12.f + measured(m_fPill, m_clock).x + pad,
         m_settings.players ? pad + 26.f + 6.f + measured(m_fPill, players).x + pad : 0.f,
         pad + 26.f + (m_unread > 0 ? 8.f + measured(m_fPill, unread).x : 0.f) + pad,

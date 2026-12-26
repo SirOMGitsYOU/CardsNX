@@ -221,8 +221,8 @@ private:
     void openCustomButtonAppPicker();
     void openCustomButtonIconPicker();
     void openLockPicturePicker();
-    void openNextendoAppPicker();
-    void activateNextendo();
+    void openRustendoAppPicker();
+    void activateRustendo();
     void openToggle();
     void rebuildSidebar();
     SidebarManager::Actions m_sidebarActions;
@@ -330,8 +330,7 @@ private:
     void setLeaveMotionFrozen(bool frozen);
     void updateLeaveSplashHandoff(float dt);
     bool leaveSplashActive() const;
-    // applicationMode: always as an application (Nextendo), whatever the applet-mode flag says.
-    void confirmCloseSuspendedThen(std::function<void()> go, bool applicationMode = false);
+    void confirmCloseSuspendedThen(std::function<void()> go);
     void finishLaunch();
     void drawReturnVeil(nxui::Renderer& ren, float t);
     void renameFolder(std::uint32_t folderId);
@@ -808,8 +807,9 @@ private:
     bool m_dialogWasActive            = false;
     bool m_suppressNextNavigateSfx    = false;
     bool m_pendingNetConnect          = false;
-    std::future<bool> m_nextendoGet;           // Nextendo's app (Prelude) being downloaded
-    std::atomic<float> m_nextendoProgress{0.f};
+    static constexpr const char* kBorealisNro = "sdmc:/switch/borealis.nro"; // (where Borealis goes)
+    std::future<bool> m_borealisGet;           // Borealis (Rustendo's app) being downloaded
+    std::atomic<float> m_borealisProgress{0.f};
     int  m_deferredInitialAssetFrames = 0;
     bool m_deferredStaticTextures = false;
     int  m_deferredProfileFrames = 0;

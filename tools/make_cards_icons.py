@@ -311,19 +311,13 @@ def pad():
     return im
 
 
-def nextendo():
-    # Nextendo's logo as a white glyph, measured from HomeNX's nextendo.png (256 px
-    # -> 96): the ring, an X a little below the middle, and its signal off the
-    # X's top-right arm, inside the ring.
+def rustendo():
+    # Rustendo's logo as a white glyph: the ring, and its R inside.
+    from make_icons import rustendo_r
     im = canvas(); d = ImageDraw.Draw(im)
     d.ellipse([q(5), q(5), q(91), q(91)], outline=W, width=q(7))
-    stroke = 9
-    for (x0, y0), (x1, y1) in (((30, 35), (62, 67)), ((62, 35), (30, 67))):
-        d.line([(q(x0), q(y0)), (q(x1), q(y1))], fill=W, width=q(stroke))
-        for x, y in ((x0, y0), (x1, y1)):  # round ends
-            d.ellipse([q(x - stroke / 2), q(y - stroke / 2), q(x + stroke / 2), q(y + stroke / 2)], fill=W)
-    for r in (8, 15):
-        d.arc([q(62 - r), q(34.5 - r), q(62 + r), q(34.5 + r)], start=-90, end=0, fill=W, width=q(3.5))
+    size = q(82)
+    im.alpha_composite(rustendo_r(size, (255, 255, 255, 255)), ((S - size) // 2, (S - size) // 2))
     return im
 
 
@@ -576,7 +570,7 @@ if __name__ == "__main__":
                      ("power", power), ("music", music), ("news", news), ("discord", discord), ("arrows", arrows),
                      ("wifi", wifi), ("airplane", airplane), ("sun", sun), ("speaker", speaker), ("prev", prev),
                      ("next", next_), ("pause", pause), ("repeat", repeat), ("shuffle", shuffle),
-                     ("playlist", playlist), ("moon", moon), ("restart", restart), ("hekate", hekate), ("download", download), ("trash", trash), ("pad", pad), ("nextendo", nextendo),
+                     ("playlist", playlist), ("moon", moon), ("restart", restart), ("hekate", hekate), ("download", download), ("trash", trash), ("pad", pad), ("rustendo", rustendo),
                      ("menu", menu), ("cube", cube), ("store", store), ("playc", playc), ("folder", folder),
                      ("photo", photo), ("check", check), ("history", history), ("az", az), ("trend", trend),
                      ("order", order), ("sdcard", sdcard), ("search", search)]:

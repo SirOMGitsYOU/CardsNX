@@ -33,6 +33,14 @@ int main() {
     savedMusicProvider.load();
     assert(savedMusicProvider.switube);
 
+    // The player counts are Rustendo's until LinkSol is chosen, and that choice is kept.
+    assert(!savedMusicProvider.linksol);
+    savedMusicProvider.linksol = true;
+    savedMusicProvider.save();
+    cards::Settings savedNetwork;
+    savedNetwork.load();
+    assert(savedNetwork.linksol);
+
     // Old three-page settings keep their chosen order and gain Media.
     std::ofstream(cards::Settings::kPath) << R"({"pageOrder":[2,0,1],"sortOrder":2})";
     cards::Settings old;

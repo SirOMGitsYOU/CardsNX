@@ -266,8 +266,8 @@ void forgetPicture(std::uint64_t id, bool background); // that one comes again
 bool keptBack(std::uint64_t id, const char* ext);      // the one put aside by forgetArt, back in the cache
 
 
-// Players online in Nextendo (nextendo.network) by title, as its site counts them.
-bool nextendoOnline(std::map<std::uint64_t, int>& out);
+// Players online in Rustendo (rustendo.network), by title.
+bool rustendoOnline(std::map<std::uint64_t, int>& out);
 int linksolOnline(); // LinkSol (the online network): how many are on it now; -1: no answer
 
 // Starts a game once this app has closed: as an application, through the
@@ -325,9 +325,9 @@ struct ConsoleSettings {
     std::string firmware, atmosphere;
 };
 ConsoleSettings readConsoleSettings();
-// Which network the console loads, as Nextendo's Prelude decides it: 1 Nextendo
-// (Atmosphère's hosts file in use sends Nintendo's servers to Nextendo's), 0 Nintendo.
-int nextendoMode();
+// Which network the console loads: 1 Rustendo (Atmosphère's hosts file in use,
+// as Borealis writes it, sends Nintendo's servers to Rustendo's), 0 Nintendo.
+int rustendoMode();
 void writeConsoleSettings(const ConsoleSettings& s); // the switches and the sleep times
 
 // Settings > Internet > Connection test, on a worker: the numbers fill in as it goes.

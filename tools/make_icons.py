@@ -144,6 +144,37 @@ def svg_subpaths(d):
     return out
 
 
+# Rustendo's logo (its website's favicon.svg, 477.6 units wide): the R, then the hole in it.
+RUSTENDO_PATH = ("M279.7 247.3c-2.1 2.8 54.6 36.3 59 38.5 15 7.7 38.6 17.8 55.5 17.9 5.9 0.1 22.5-6.6 17.7 4.1-3.7 8.4"
+                 "-21.9 24.5-29.7 30.1-11.3 8.2-42.3 24.5-55.7 24.3-10.1-0.1-40.5-25.6-49.1-33.3-13.7-12.1-50.8-53.8-6"
+                 "4.8-58.2-2.9-0.9-15.8-2.3-16.5 0.8-1.4 15.9-2.1 32.3-4.6 48.1-1.7 10.5-1.4 17.9-11.5 23.5-17.8 9.9-5"
+                 "1.1 17.3-71.3 15.6-21.2-1.8-8.1-12.5-2.9-24.4 20.9-48.2 24.6-144.3 1.5-191.8-2.6-5.3-12.8-18-9.8-22."
+                 "9 1-1.6 20.8-10.3 24.3-11.8 46.6-19.5 113-33.7 161.5-15 77.6 30 66.9 125-3.7 154.2ZM219.7 136c63.9-6"
+                 ".1 70.2 62.1 14 81.7-5.3 1.8-34.2 8.8-37 4.9l-1.4-76c1.7-7.8 17.4-10 24.3-10.6Z")
+
+
+def rustendo_r(size_px, colour):
+    """The R alone, where the logo has it, on a transparent square."""
+    mask = Image.new("L", (size_px, size_px), 0)
+    k = size_px / 477.6
+    for sub, fill in zip(svg_subpaths(RUSTENDO_PATH), (255, 0)):
+        ImageDraw.Draw(mask).polygon([(px * k, py * k) for px, py in sub], fill=fill)
+    im = Image.new("RGBA", (size_px, size_px), colour)
+    im.putalpha(mask)
+    return im
+
+
+def rustendo():
+    # Rustendo (borealis.nro): its logo, blue ring, white line, orange disc and the R.
+    im = canvas(); d = ImageDraw.Draw(im)
+    size = p(476); at = (N - size) // 2
+    for r, col in ((238.8, (23, 86, 119)), (210.1, (251, 249, 244)), (197.7, (216, 78, 22))):
+        r = r * size / 477.6
+        d.ellipse([N / 2 - r, N / 2 - r, N / 2 + r, N / 2 + r], fill=col)
+    im.alpha_composite(rustendo_r(size, (246, 241, 231, 255)), (at, at))
+    return im
+
+
 def discord_mark(size_px, colour=(255, 255, 255, 255)):
     """The logo filled (even-odd: the eyes are holes) on a transparent square."""
     from PIL import ImageChops
@@ -208,44 +239,6 @@ def sphaira():
     ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
     im.paste(disc, (c0, c0), mask)
     ImageDraw.Draw(im).ellipse([c0, c0, c1, c1], outline=(120, 220, 200), width=p(10))
-    return im
-
-
-def nextendo():
-    # Nextendo (prelude.nro): rainbow ring, dark disc, red X, blue signal arcs.
-    import colorsys
-    im = canvas()
-    c, R = p(256), p(232)
-    ring = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(ring)
-    for a in range(360):  # hue runs clockwise from red at the top
-        r, g, b = colorsys.hsv_to_rgb(a / 360.0, 0.95, 1.0)
-        rd.pieslice([c - R, c - R, c + R, c + R], a - 90, a - 89 + 1.5, fill=(int(r * 255), int(g * 255), int(b * 255), 255))
-    mask = Image.new("L", (N, N), 0)
-    md = ImageDraw.Draw(mask)
-    md.ellipse([c - R, c - R, c + R, c + R], fill=255)
-    inner = p(200)
-    md.ellipse([c - inner, c - inner, c + inner, c + inner], fill=0)
-    im.paste(ring, (0, 0), mask)
-    d = ImageDraw.Draw(im)
-    d.ellipse([c - inner, c - inner, c + inner, c + inner], fill=(225, 20, 40))      # red rim
-    disc = p(186)
-    d.ellipse([c - disc, c - disc, c + disc, c + disc], fill=(43, 34, 38))
-    # The X, with round ends.
-    w, h = p(44), p(82)
-    red = (229, 24, 44)
-    xc, yc = c - p(10), c + p(16)
-    for (x0, y0, x1, y1) in [(-1, -1, 1, 1), (1, -1, -1, 1)]:
-        a0 = (xc + x0 * h, yc + y0 * h)
-        a1 = (xc + x1 * h, yc + y1 * h)
-        d.line([a0, a1], fill=red, width=w)
-        for (x, y) in (a0, a1):
-            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=red)
-    # Two signal arcs at the top right.
-    blue = (30, 144, 232)
-    ox, oy = xc + h, yc - h  # from the tip of the X's upper-right arm
-    for rr in (p(54), p(92)):
-        d.arc([ox - rr, oy - rr, ox + rr, oy + rr], -88, -2, fill=blue, width=p(15))
     return im
 
 
@@ -396,8 +389,8 @@ def manager_button():
 
 if __name__ == "__main__":
     save(sphaira(), "romfs/icons/sphaira.png", 512)  # sharp at the launch card's size too
-    save(nextendo(), "romfs/icons/nextendo.png")
     save(music_player(), "romfs/icons/music_player.png")
+    save(rustendo(), "romfs/icons/rustendo.png")
     save(storage(), "romfs/icons/storage.png")
     save(toggle_button(), "romfs/icons/toggle.png")
     save(hekate_button(), "romfs/icons/hekate.png")

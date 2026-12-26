@@ -30,7 +30,7 @@
 #include <unordered_set>
 #include <fstream>
 #include <filesystem>
-#include "../../../updater/src/Catalog.hpp" // updater::downloadFile (Nextendo's app)
+#include "../../../updater/src/Catalog.hpp" // updater::downloadFile (Borealis)
 #include <nlohmann/json.hpp>
 #include <nxui/widgets/GlassPanel.hpp>
 #include <system_error>
@@ -517,12 +517,12 @@ void WiiUMenuApp::leaveThen(std::function<void()> fn) {
 // (installed as sdmc:/hbmenu.nro). Say so instead of landing in hbmenu.
 // Homebrew as an application borrows a game, and only one application can run:
 // a suspended game gets closed. Ask first, like launching another game does.
-void WiiUMenuApp::confirmCloseSuspendedThen(std::function<void()> go, bool applicationMode) {
+void WiiUMenuApp::confirmCloseSuspendedThen(std::function<void()> go) {
 #ifdef SWITCHU_MENU
     std::error_code ec;
     const std::uint64_t running = m_launcher.suspendedTitleId();
     if (running != 0 && m_dialog
-        && (applicationMode || !std::filesystem::exists("sdmc:/switch/CardsNX/homebrew_applet_mode", ec))) {
+        && !std::filesystem::exists("sdmc:/switch/CardsNX/homebrew_applet_mode", ec)) {
         auto& i18n = nxui::I18n::instance();
         std::string title = i18n.tr("game.this_software", "the software that's open");
         for (const AppEntry& app : m_allApps)
@@ -1510,84 +1510,39 @@ void WiiUMenuApp::activateCustomButton() {
 #endif
 }
 
-// The Nextendo button: its .nro (Settings > HomeNX > Nextendo app), always as an
-// application, never the Album.
-void WiiUMenuApp::activateNextendo() {
-    auto& i18n = nxui::I18n::instance();
-    std::string path = m_config.nextendoPath;
+// The Rustendo button: its .nro (Settings > HomeNX > Rustendo app; Borealis to
+// start with). Not on the SD card, Borealis's newest release is downloaded, then
+// this runs again.
+void WiiUMenuApp::activateRustendo() {
+    if (m_borealisGet.valid()) return; // still downloading
     std::error_code ec;
-    // Prelude's releases are nextendo.nro now; not there at all, it's downloaded
-    // (then this runs again).
-    constexpr const char* kNextendoNro = "sdmc:/switch/nextendo.nro";
-    if ((path.empty() || !std::filesystem::exists(path, ec)) && std::filesystem::exists(kNextendoNro, ec)) {
-        path = m_config.nextendoPath = kNextendoNro;
-        m_config.save();
-    }
-    if ((path.empty() || !std::filesystem::exists(path, ec)) && !m_nextendoGet.valid()) {
-        m_nextendoProgress = 0.f;
-        m_nextendoGet = std::async(std::launch::async, [this, kNextendoNro]() {
+    std::string path = m_config.rustendoPath;
+    if (path.empty() || !std::filesystem::exists(path, ec)) path = kBorealisNro;
+    if (!std::filesystem::exists(path, ec)) path = "sdmc:/switch/borealis/borealis.nro";
+    if (!std::filesystem::exists(path, ec)) {
+        m_borealisProgress = 0.f;
+        m_borealisGet = std::async(std::launch::async, [this]() {
             std::string error;
-            return updater::downloadFile(
-                "https://github.com/NextendoNetwork/Prelude-Nextendo/releases/latest/download/nextendo.nro", kNextendoNro,
-                m_nextendoProgress, error);
+            return updater::downloadFile("https://git.rustendo.network/Rustendo/Borealis/releases/download/latest/borealis.nro",
+                                         kBorealisNro, m_borealisProgress, error);
         });
         if (m_dialog) {
+            auto& i18n = nxui::I18n::instance();
             m_audio.playSfx(Sfx::ModalShow);
-            m_dialog->show(i18n.tr("nextendo.getting_title", "Getting Nextendo"),
-                           i18n.tr("nextendo.getting_body",
-                                   "Its app (Prelude, 25 MB) isn't on the SD card, so HomeNX is downloading it. "
+            m_dialog->show(i18n.tr("rustendo.getting_title", "Getting Borealis"),
+                           i18n.tr("rustendo.getting_body",
+                                   "Rustendo's app (Borealis, 2 MB) isn't on the SD card, so HomeNX is downloading it. "
                                    "It opens when it's here."),
                            {{i18n.tr("button.ok", "OK"), [] {}, true}}, 0, {});
             focusManager().setFocus(m_dialog.get());
         }
         return;
     }
-    if (m_nextendoGet.valid()) return; // still downloading
-    auto explain = [this, &i18n](const std::string& title, const std::string& body) {
-        if (!m_dialog) return;
-        m_audio.playSfx(Sfx::ModalShow);
-        m_dialog->show(title, body,
-                       {{i18n.tr("custom.setup", "Set up"), [this]() { openHomeNXSettings(); }, true},
-                        {i18n.tr("button.cancel", "Cancel"), [] {}, true}},
-                       0, {});
-        focusManager().setFocus(m_dialog.get());
-    };
-    if (path.empty() || !std::filesystem::exists(path, ec)) {
-        explain(i18n.tr("nextendo.missing_title", "Nextendo isn't there"),
-                i18n.tr("nextendo.missing_body", "HomeNX looked for") + " " + path + ". "
-                    + i18n.tr("nextendo.choose", "Choose its .nro in Settings > HomeNX > Nextendo app."));
-        return;
-    }
 #ifdef SWITCHU_MENU
     if (!loaderReadyOrExplain()) return;
-    const std::uint64_t host = homebrewHostTitleId();
-    if (host == 0) {
-        explain(i18n.tr("nextendo.no_host_title", "Nextendo needs a game"),
-                i18n.tr("nextendo.no_host_body",
-                        "It runs as an application, which borrows an installed game to run in. "
-                        "Install any game, then try again."));
-        return;
-    }
-    if (!std::filesystem::exists("sdmc:/switch/CardsNX/bin/hbl/main", ec)) {
-        explain(i18n.tr("nextendo.no_hbl_title", "Application mode isn't set up"),
-                i18n.tr("nextendo.no_hbl_body",
-                        "It needs Atmosphere's hbl.nsp in sdmc:/atmosphere/. Restart the console after "
-                        "putting it back."));
-        return;
-    }
-    confirmCloseSuspendedThen([this, path, host] {
-        leaveThen([this, path, host] {
-            if (m_launcher.launchNro(path, host, activeProfileUid(), /*applicationOnly=*/true)) return;
-            DebugLog::log("[nextendo] application mode didn't start");
-            m_fadeTarget = 0.f; // stay in HOME
-            if (!m_dialog) return;
-            auto& tr = nxui::I18n::instance();
-            m_dialog->show(tr.tr("nextendo.failed_title", "Nextendo didn't start"),
-                           tr.tr("nextendo.failed_body", "It only runs as an application, and that didn't start."),
-                           {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
-            focusManager().setFocus(m_dialog.get());
-        });
-    }, /*applicationMode=*/true);
+    confirmCloseSuspendedThen([this, path] {
+        leaveThen([this, path] { m_launcher.launchNro(path, homebrewHostTitleId(), activeProfileUid()); });
+    });
 #else
     m_audio.playSfx(Sfx::LaunchGame);
     fadeOutThen([this, path] { m_launcher.launchNro(path); });
@@ -5081,7 +5036,7 @@ void WiiUMenuApp::buildGrid() {
     // Controllers opens Settings > Controllers (Change Grip/Order, Find, ...).
     sidebarActions.onMiiEditor = [this]() { openDiscordPanel(); }; // the Mii Editor is in Social now
     sidebarActions.onCustom = [this]() { activateCustomButton(); };
-    sidebarActions.onNextendo = [this]() { activateNextendo(); };
+    sidebarActions.onRustendo = [this]() { activateRustendo(); };
     // HomeNX: more buttons to place from Settings > HomeNX > Sidebar buttons.
     sidebarActions.onMusic = [this]() {
         openQuickSettings();
@@ -6464,16 +6419,14 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         leaveThen([this]() { m_launcher.launchNetConnect(); });
         return;
     }
-    // Nextendo's app arrived (the Nextendo button downloaded it): it opens.
-    if (m_nextendoGet.valid() && m_nextendoGet.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        if (m_nextendoGet.get()) {
-            m_config.nextendoPath = "sdmc:/switch/nextendo.nro";
-            m_config.save();
-            activateNextendo();
+    // Borealis arrived (the Rustendo button downloaded it): it opens.
+    if (m_borealisGet.valid() && m_borealisGet.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (m_borealisGet.get()) {
+            activateRustendo();
         } else if (m_dialog) {
             auto& tr = nxui::I18n::instance();
-            m_dialog->show(tr.tr("nextendo.get_failed_title", "Nextendo didn't download"),
-                           tr.tr("nextendo.get_failed_body", "Check the internet connection, then try again."),
+            m_dialog->show(tr.tr("rustendo.get_failed_title", "Borealis didn't download"),
+                           tr.tr("rustendo.get_failed_body", "Check the internet connection, then try again."),
                            {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
             focusManager().setFocus(m_dialog.get());
         }

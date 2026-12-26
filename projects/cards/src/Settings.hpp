@@ -58,7 +58,8 @@ struct Settings {
     bool musicInGames = true; // YouTube Music keeps playing when a game starts (Settings > Sound)
     bool sounds = true;
     int soundVolume = 80;     // 0..100
-    bool players = true;      // Nextendo's green dots
+    bool players = true;      // the green dots and the bar's count of players online
+    bool linksol = false;     // counted by LinkSol (everyone, not each game), else by Rustendo
     bool motion = true;       // animations (off: things move straight to place)
     bool bgMotion = true;     // the background art drifts
     int startPage = 0;        // (old: the page order's first is where it opens now)
@@ -147,6 +148,7 @@ struct Settings {
             sounds = j.value("sounds", sounds);
             soundVolume = j.value("soundVolume", soundVolume);
             players = j.value("players", players);
+            linksol = j.value("linksol", linksol);
             motion = j.value("motion", motion);
             bgMotion = j.value("bgMotion", bgMotion);
             startPage = j.value("startPage", startPage);
@@ -247,7 +249,7 @@ struct Settings {
 
     void save() const {
         nlohmann::json j = {{"music", music}, {"musicVolume", musicVolume}, {"shuffle", shuffle}, {"repeat", repeat}, {"musicInGames", musicInGames},
-                            {"sounds", sounds}, {"soundVolume", soundVolume}, {"players", players},
+                            {"sounds", sounds}, {"soundVolume", soundVolume}, {"players", players}, {"linksol", linksol},
                             {"motion", motion}, {"bgMotion", bgMotion}, {"startPage", startPage}, {"pageOrder", pageOrder},
                             {"sortOrder", sort}, {"haze", haze}, {"boxArt", boxArt}, {"accent", accent},
                             {"glass", glass}, {"style", style}, {"layout", layout}, {"launchStyle", launchStyle}, {"clock24", clock24}, {"showFree", showFree}, {"showTemp", showTemp}, {"titlePics", titlePics}, {"mediaIn", mediaIn}, {"mediaOut", mediaOut}, {"gamesIn", gamesIn}, {"gamesOut", gamesOut}, {"fullCards", fullCards}, {"nroHash", nroHash}, {"titles", titles}, {"askUser", askUser}, {"panelApp", panelApp},

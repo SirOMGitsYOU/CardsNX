@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <switch.h>
 #include <switchu/file_log.hpp>
+#include <switchu/tls_roots.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -141,7 +142,7 @@ bool download(const std::string& url, const std::string& to, std::atomic<float>&
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, onProgress);
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, &p);
-    const CURLcode rc = curl_easy_perform(c);
+    const CURLcode rc = switchu::tls::perform(c, url, switchu::tls::kHomeCerts);
     long status = 0;
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_cleanup(c);
